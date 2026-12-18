@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>BECKHAM ENGLISH — اتعلم إنجليزي بالمحادثة</title>
+<style>
+*{box-sizing:border-box;font-family:system-ui,-apple-system,'Segoe UI',Tahoma,Arial}
+body{margin:0;background:#0B1220;color:#fff;min-height:100dvh;display:flex;flex-direction:column}
+header{padding:14px 16px;background:linear-gradient(135deg,#111827,#1e293b);border-bottom:2px solid #D4AF37;text-align:center}
+h1{margin:0;font-size:1.35rem;color:#F5D67B}
+.sub{color:#CBD5E1;font-size:.9rem;margin-top:4px}
+.controls{padding:12px;display:flex;flex-direction:column;gap:10px;background:#0f172a}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+button.chip{border:1px solid #334155;background:#1e293b;color:#E2E8F0;padding:9px 14px;border-radius:999px;font-size:.95rem;cursor:pointer}
+button.chip.on{background:#D4AF37;color:#111827;font-weight:800;border-color:#D4AF37}
+.label{color:#94A3B8;font-size:.85rem;text-align:center}
+#chat{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:88%;padding:12px 14px;border-radius:16px;line-height:1.7;white-space:pre-wrap;word-break:break-word}
+.me{align-self:flex-start;background:#D4AF37;color:#111827;border-bottom-left-radius:4px}
+.ai{align-self:flex-end;background:#1e293b;border:1px solid #334155;border-bottom-right-radius:4px}
+.msg .speak{display:block;margin-top:8px;background:none;border:0;color:#F5D67B;cursor:pointer;font-size:1rem;padding:0}
+footer{padding:12px;background:#0f172a;border-top:1px solid #1e293b;display:flex;gap:8px;align-items:center}
+#text{flex:1;padding:14px;border-radius:14px;border:1px solid #334155;background:#1e293b;color:#fff;font-size:1rem}
+#send,#mic{width:54px;height:54px;border-radius:50%;border:0;font-size:1.4rem;cursor:pointer;flex:none}
+#send{background:#D4AF37;color:#111827}
+#mic{background:#DC2626;color:#fff}
+#mic.rec{animation:pulse 1s infinite}
+@keyframes pulse{50%{transform:scale(1.12)}}
+#status{text-align:center;color:#94A3B8;padding:4px;font-size:.9rem;min-height:1.2em}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎓 BECKHAM ENGLISH</h1>
+  <div class="sub">اتعلم إنجليزي بالمحادثة، من الصفر لحد الاحتراف</div>
+</header>
+<div class="controls">
+  <div class="label">مستواك</div>
+  <div class="row" id="levels">
+    <button class="chip on" data-v="absolute beginner (zero, A0)">من الصفر 🌱</button>
+    <button class="chip" data-v="beginner A1">مبتدئ A1</button>
+    <button class="chip" data-v="elementary A2">A2</button>
+    <button class="chip" data-v="intermediate B1">متوسط B1</button>
+    <button class="chip" data-v="upper-intermediate B2">B2</button>
+    <button class="chip" data-v="advanced C1">متقدم C1</button>
+  </div>
+  <div class="label">عاوز تتعلم إزاي؟</div>
+  <div class="row" id="modes">
+    <button class="chip on" data-v="lesson">📚 درس</button>
+    <button class="chip" data-v="conversation">💬 محادثة ونقاش</button>
+    <button class="chip" data-v="quiz">❓ اسألني واختبرني</button>
+    <button class="chip" data-v="words">🔤 كلمات جديدة</button>
+  </div>
+  <div class="row"><button class="chip" id="startBtn" style="background:#16A34A;color:#fff;font-weight:800;border-color:#16A34A">▶️ ابدأ الدرس</button></div>
+</div>
+<div id="chat"></div>
+<div id="status"></div>
+<footer>
+  <button id="mic" title="اتكلم">🎤</button>
+  <input id="text" placeholder="اكتب بالإنجليزي أو العربي…">
+  <button id="send">➤</button>
+</footer>
+<script>
+const chat=document.getElementById('chat'),statusEl=document.getElementById('status'),
+textEl=document.getElementById('text');
+let level='absolute beginner (zero, A0)',mode='lesson',history=[];
+function chips(id,fn){document.querySelectorAll('#'+id+' .chip').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#'+id+' .chip').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');fn(b.dataset.v);});}
+chips('levels',v=>level=v);chips('modes',v=>mode=v);
+
+function addMsg(text,who){
+  const d=document.createElement('div');d.className='msg '+who;d.textContent=text;
+  if(who==='ai'){
+    const s=document.createElement('button');s.className='speak';s.textContent='🔊 اسمع النطق';
+    s.onclick=()=>speak(text);d.appendChild(s);
+  }
+  chat.appendChild(d);chat.scrollTop=chat.scrollHeight;return d;
+}
+function speak(t){
+  try{
+    const clean=t.replace(/[^\x00-\x7F]+/g,' ').replace(/\s+/g,' ').trim();
+    if(!clean)return;
+    speechSynthesis.cancel();
+    const u=new SpeechSynthesisUtterance(clean);u.lang='en-US';u.rate=0.92;
+    speechSynthesis.speak(u);
+  }catch(e){}
+}
+function systemPrompt(){
+  const modeText={
+    lesson:'Teach a short lesson step by step: one small idea at a time, give examples, then ask the student one simple question to practice. Wait for their answer before moving on.',
+    conversation:'Have a natural conversation/discussion with the student about everyday topics. Ask them questions, react to their answers, keep it flowing like a real chat.',
+    quiz:'Quiz the student: ask one question at a time (vocabulary, grammar, or translation), wait for the answer, tell them if correct, explain briefly, then ask the next. Keep a score.',
+    words:'Teach new useful English words one or two at a time: word, meaning in Arabic, pronunciation hint, example sentence, then ask the student to make their own sentence.'
+  }[mode];
+  return 'You are a friendly English teacher for an Arabic-speaking Egyptian student. Student level: '+level+'. '+
+  modeText+
+  ' Rules: If the student makes a mistake, gently correct it immediately, show the correct sentence, and briefly explain why in Arabic. '+
+  'For zero/beginner levels: explain in simple Egyptian Arabic, use very simple short English sentences, and give Arabic meaning for new words. '+
+  'For higher levels: use more English and less Arabic. '+
+  'Keep each reply short (max about 120 words). Always end with a question or a small task for the student. Encourage them. Use emojis lightly.';
+}
+async function askAI(userText){
+  history.push('Student: '+userText);
+  statusEl.textContent='المدرس بيفكر… 🤔';
+  const prompt=systemPrompt()+'\n\nConversation so far:\n'+history.slice(-14).join('\n')+'\nTeacher:';
+  try{
+    const r=await fetch('https://text.pollinations.ai/'+encodeURIComponent(prompt)+'?model=openai');
+    if(!r.ok)throw new Error(r.status);
+    const reply=(await r.text()).trim();
+    history.push('Teacher: '+reply);
+    statusEl.textContent='';
+    addMsg(reply,'ai');speak(reply);
+  }catch(e){
+    statusEl.textContent='';
+    addMsg('حصلت مشكلة في النت، جرب تاني 🙏','ai');
+  }
+}
+function send(){
+  const t=textEl.value.trim();if(!t)return;
+  textEl.value='';addMsg(t,'me');askAI(t);
+}
+document.getElementById('send').onclick=send;
+textEl.addEventListener('keydown',e=>{if(e.key==='Enter')send();});
+document.getElementById('startBtn').onclick=()=>{
+  history=[];chat.innerHTML='';
+  addMsg('ابدأ معايا من مستواي','me');
+  askAI('Start now. Greet me and begin according to my level and chosen mode.');
+};
+// voice input
+const mic=document.getElementById('mic');
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+mic.onclick=()=>{
+  if(!SR){statusEl.textContent='المتصفح ده مش بيدعم الكلام، اكتب أو جرب كروم';return;}
+  const rec=new SR();rec.lang='en-US';rec.interimResults=false;
+  mic.classList.add('rec');statusEl.textContent='🎤 بسمعك… اتكلم إنجليزي';
+  rec.onresult=e=>{
+    const t=e.results[0][0].transcript;
+    mic.classList.remove('rec');statusEl.textContent='';
+    addMsg(t,'me');askAI(t);
+  };
+  rec.onerror=()=>{mic.classList.remove('rec');statusEl.textContent='ما سمعتكش، جرب تاني';};
+  rec.onend=()=>mic.classList.remove('rec');
+  rec.start();
+};
+addMsg('أهلاً بيك في BECKHAM ENGLISH 🎓\nاختار مستواك وطريقة التعلم فوق، ودوس «ابدأ الدرس». تقدر تكتب أو تدوس المايك وتتكلم إنجليزي، وأنا هصححلك وأعلمك خطوة بخطوة.','ai');
+</script>
+</body>
+</html>
