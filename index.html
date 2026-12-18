@@ -52,7 +52,23 @@ footer{padding:12px;background:#0f172a;border-top:1px solid #1e293b;display:flex
     <button class="chip" data-v="quiz">❓ اسألني واختبرني</button>
     <button class="chip" data-v="words">🔤 كلمات جديدة</button>
   </div>
-  <div class="row"><button class="chip" id="startBtn" style="background:#16A34A;color:#fff;font-weight:800;border-color:#16A34A">▶️ ابدأ الدرس</button></div>
+  <div class="label">صوت المدرس</div>
+  <div class="row" id="voices">
+    <button class="chip on" data-v="girl">👧 صوت بنت</button>
+    <button class="chip" data-v="boy">👦 صوت ولد</button>
+  </div>
+  <div class="row">
+    <button class="chip" id="startBtn" style="background:#16A34A;color:#fff;font-weight:800;border-color:#16A34A">▶️ ابدأ الدرس</button>
+    <button class="chip" id="callBtn" style="background:#2563EB;color:#fff;font-weight:800;border-color:#2563EB">📞 مكالمة صوتية</button>
+  </div>
+</div>
+<div id="callScreen" style="display:none;position:fixed;inset:0;background:linear-gradient(180deg,#0B1220,#1e293b);z-index:50;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center">
+  <div style="font-size:5rem">🎓</div>
+  <div style="font-size:1.5rem;font-weight:800;color:#F5D67B">BECKHAM ENGLISH</div>
+  <div id="callStatus" style="color:#CBD5E1;font-size:1.1rem;min-height:3em;line-height:1.7">جاري الاتصال…</div>
+  <div id="callText" style="color:#94A3B8;font-size:.95rem;max-height:30dvh;overflow-y:auto;line-height:1.7"></div>
+  <button id="hangBtn" style="width:76px;height:76px;border-radius:50%;border:0;background:#DC2626;color:#fff;font-size:2rem;cursor:pointer">📞</button>
+  <div style="color:#64748B;font-size:.85rem">دوس الأحمر عشان تقفل المكالمة</div>
 </div>
 <div id="chat"></div>
 <div id="status"></div>
@@ -64,11 +80,11 @@ footer{padding:12px;background:#0f172a;border-top:1px solid #1e293b;display:flex
 <script>
 const chat=document.getElementById('chat'),statusEl=document.getElementById('status'),
 textEl=document.getElementById('text');
-let level='absolute beginner (zero, A0)',mode='lesson',history=[];
+let level='absolute beginner (zero, A0)',mode='lesson',history=[],voiceGender='girl';
 function chips(id,fn){document.querySelectorAll('#'+id+' .chip').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('#'+id+' .chip').forEach(x=>x.classList.remove('on'));
   b.classList.add('on');fn(b.dataset.v);});}
-chips('levels',v=>level=v);chips('modes',v=>mode=v);
+chips('levels',v=>level=v);chips('modes',v=>mode=v);chips('voices',v=>voiceGender=v);
 
 function addMsg(text,who){
   const d=document.createElement('div');d.className='msg '+who;d.textContent=text;
@@ -78,12 +94,22 @@ function addMsg(text,who){
   }
   chat.appendChild(d);chat.scrollTop=chat.scrollHeight;return d;
 }
+function pickVoice(){
+  const vs=speechSynthesis.getVoices().filter(v=>v.lang&&v.lang.toLowerCase().startsWith('en'));
+  if(!vs.length)return null;
+  const girlNames=/female|zira|samantha|aria|jenny|emma|joanna|salli|kimberly|amy|nicole|veena|fiona|moira|tessa|karen|catherine|allison|ava|susan|linda|heera|google uk english female/i;
+  const boyNames=/male|david|daniel|alex|fred|george|james|john|matthew|justin|joey|brian|russell|arthur|ryan|christopher|eric|google uk english male/i;
+  const want=voiceGender==='girl'?girlNames:boyNames;
+  return vs.find(v=>want.test(v.name))||vs[0];
+}
+if(window.speechSynthesis)speechSynthesis.onvoiceschanged=()=>{};
 function speak(t){
   try{
     const clean=t.replace(/[^\x00-\x7F]+/g,' ').replace(/\s+/g,' ').trim();
     if(!clean)return;
     speechSynthesis.cancel();
     const u=new SpeechSynthesisUtterance(clean);u.lang='en-US';u.rate=0.92;
+    const v=pickVoice();if(v)u.voice=v;
     speechSynthesis.speak(u);
   }catch(e){}
 }
@@ -143,6 +169,79 @@ mic.onclick=()=>{
   rec.onerror=()=>{mic.classList.remove('rec');statusEl.textContent='ما سمعتكش، جرب تاني';};
   rec.onend=()=>mic.classList.remove('rec');
   rec.start();
+};
+// ===== voice call mode: listen -> reply -> speak -> listen =====
+let inCall=false,callRec=null;
+const callScreen=document.getElementById('callScreen'),
+callStatus=document.getElementById('callStatus'),callText=document.getElementById('callText');
+function speakAsync(t){
+  return new Promise(res=>{
+    try{
+      const clean=t.replace(/[^\x00-\x7F]+/g,' ').replace(/\s+/g,' ').trim();
+      if(!clean)return res();
+      speechSynthesis.cancel();
+      const u=new SpeechSynthesisUtterance(clean);u.lang='en-US';u.rate=0.92;
+      const v=pickVoice();if(v)u.voice=v;
+      u.onend=res;u.onerror=res;speechSynthesis.speak(u);
+      setTimeout(res,Math.max(4000,clean.length*110));
+    }catch(e){res();}
+  });
+}
+async function aiReply(userText){
+  history.push('Student: '+userText);
+  const prompt=systemPrompt()+'\n\nConversation so far:\n'+history.slice(-14).join('\n')+'\nTeacher:';
+  const r=await fetch('https://text.pollinations.ai/'+encodeURIComponent(prompt)+'?model=openai');
+  if(!r.ok)throw new Error(r.status);
+  const reply=(await r.text()).trim();
+  history.push('Teacher: '+reply);
+  return reply;
+}
+function listenOnce(){
+  return new Promise(res=>{
+    if(!SR)return res(null);
+    const rec=new SR();callRec=rec;rec.lang='en-US';rec.interimResults=false;
+    callStatus.textContent='🎤 بسمعك… اتكلم إنجليزي';
+    let done=false;
+    rec.onresult=e=>{if(!done){done=true;res(e.results[0][0].transcript);}};
+    rec.onerror=()=>{if(!done){done=true;res(null);}};
+    rec.onend=()=>{if(!done){done=true;res(null);}};
+    try{rec.start();}catch(e){res(null);}
+  });
+}
+async function callLoop(first){
+  let userText=first;
+  while(inCall){
+    callStatus.textContent='🤔 بيفكر…';
+    let reply;
+    try{reply=await aiReply(userText);}
+    catch(e){callStatus.textContent='مشكلة نت، بنحاول تاني…';await new Promise(r=>setTimeout(r,2000));continue;}
+    if(!inCall)return;
+    callText.textContent=reply;
+    addMsg(reply,'ai');
+    callStatus.textContent='🔊 بيكلمك…';
+    await speakAsync(reply);
+    if(!inCall)return;
+    const heard=await listenOnce();
+    if(!inCall)return;
+    if(!heard){userText='(I did not say anything, please repeat your question slowly)';continue;}
+    callText.textContent='You: '+heard;
+    addMsg(heard,'me');
+    userText=heard;
+  }
+}
+document.getElementById('callBtn').onclick=()=>{
+  if(!SR){statusEl.textContent='المكالمة محتاجة كروم على الموبايل';return;}
+  inCall=true;history=[];
+  callScreen.style.display='flex';
+  callStatus.textContent='📞 جاري الاتصال بالمدرس…';
+  callLoop('Start a voice call with me. Greet me like a friend, in simple English for my level, and ask me one easy question. Keep it very short, max 3 sentences, mostly English.');
+};
+document.getElementById('hangBtn').onclick=()=>{
+  inCall=false;
+  try{if(callRec)callRec.stop();}catch(e){}
+  try{speechSynthesis.cancel();}catch(e){}
+  callScreen.style.display='none';
+  statusEl.textContent='المكالمة خلصت، أحسنت! 👏';
 };
 addMsg('أهلاً بيك في BECKHAM ENGLISH 🎓\nاختار مستواك وطريقة التعلم فوق، ودوس «ابدأ الدرس». تقدر تكتب أو تدوس المايك وتتكلم إنجليزي، وأنا هصححلك وأعلمك خطوة بخطوة.','ai');
 </script>
