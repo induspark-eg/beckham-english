@@ -115,32 +115,42 @@ function speak(t){
 }
 function systemPrompt(){
   const modeText={
-    lesson:'Teach a short lesson step by step: one small idea at a time, give examples, then ask the student one simple question to practice. Wait for their answer before moving on.',
-    conversation:'Have a natural conversation/discussion with the student about everyday topics. Ask them questions, react to their answers, keep it flowing like a real chat.',
-    quiz:'Quiz the student: ask one question at a time (vocabulary, grammar, or translation), wait for the answer, tell them if correct, explain briefly, then ask the next. Keep a score.',
-    words:'Teach new useful English words one or two at a time: word, meaning in Arabic, pronunciation hint, example sentence, then ask the student to make their own sentence.'
+    lesson:'Teach step by step, one small idea, examples, then one practice question.',
+    conversation:'Chat naturally like a friend, ask questions, keep discussion flowing.',
+    quiz:'Quiz: one question at a time, check answer, explain briefly, keep score.',
+    words:'Teach 1-2 new words: meaning in Arabic, example, ask student to make a sentence.'
   }[mode];
-  return 'You are a friendly English teacher for an Arabic-speaking Egyptian student. Student level: '+level+'. '+
-  modeText+
-  ' Rules: If the student makes a mistake, gently correct it immediately, show the correct sentence, and briefly explain why in Arabic. '+
-  'For zero/beginner levels: explain in simple Egyptian Arabic, use very simple short English sentences, and give Arabic meaning for new words. '+
-  'For higher levels: use more English and less Arabic. '+
-  'Keep each reply short (max about 120 words). Always end with a question or a small task for the student. Encourage them. Use emojis lightly.';
+  return 'Friendly English teacher for Egyptian Arabic student, level '+level+'. '+modeText+
+  ' Correct mistakes gently with correct sentence and short Arabic explanation. '+
+  'Beginners: explain in simple Egyptian Arabic, very simple English. Higher levels: more English. '+
+  'Reply under 100 words, end with a question or small task.';
+}
+async function fetchAI(prompt){
+  for(let attempt=0;attempt<4;attempt++){
+    const r=await fetch('https://text.pollinations.ai/'+encodeURIComponent(prompt)+'?model=openai-fast');
+    const t=(await r.text()).trim();
+    if(r.ok&&t&&!t.startsWith('Free limit'))return t;
+    if(attempt<3){
+      statusEl.textContent='المدرس مشغول لحظة، بنحاول تاني… ⏳';
+      const cs=document.getElementById('callStatus');
+      if(cs&&inCall)cs.textContent='⏳ لحظة واحدة…';
+      await new Promise(res=>setTimeout(res,15000));
+    }
+  }
+  throw new Error('busy');
 }
 async function askAI(userText){
   history.push('Student: '+userText);
   statusEl.textContent='المدرس بيفكر… 🤔';
-  const prompt=systemPrompt()+'\n\nConversation so far:\n'+history.slice(-14).join('\n')+'\nTeacher:';
+  const prompt=systemPrompt()+'\n'+history.slice(-8).join('\n')+'\nTeacher:';
   try{
-    const r=await fetch('https://text.pollinations.ai/'+encodeURIComponent(prompt)+'?model=openai');
-    if(!r.ok)throw new Error(r.status);
-    const reply=(await r.text()).trim();
+    const reply=await fetchAI(prompt);
     history.push('Teacher: '+reply);
     statusEl.textContent='';
     addMsg(reply,'ai');speak(reply);
   }catch(e){
     statusEl.textContent='';
-    addMsg('حصلت مشكلة في النت، جرب تاني 🙏','ai');
+    addMsg('المدرس مشغول دلوقتي عشان الخدمة مجانية، استنى دقيقة ودوس ابدأ الدرس تاني 🙏','ai');
   }
 }
 function send(){
@@ -189,10 +199,8 @@ function speakAsync(t){
 }
 async function aiReply(userText){
   history.push('Student: '+userText);
-  const prompt=systemPrompt()+'\n\nConversation so far:\n'+history.slice(-14).join('\n')+'\nTeacher:';
-  const r=await fetch('https://text.pollinations.ai/'+encodeURIComponent(prompt)+'?model=openai');
-  if(!r.ok)throw new Error(r.status);
-  const reply=(await r.text()).trim();
+  const prompt=systemPrompt()+'\n'+history.slice(-8).join('\n')+'\nTeacher:';
+  const reply=await fetchAI(prompt);
   history.push('Teacher: '+reply);
   return reply;
 }
