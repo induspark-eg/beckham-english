@@ -126,6 +126,14 @@ function systemPrompt(){
   'Reply under 100 words, end with a question or small task.';
 }
 async function fetchAI(prompt){
+  try{
+    const r=await fetch('https://uhrjpehawouhmstvpque.supabase.co/functions/v1/english-tutor',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','apikey':'sb_publishable_i-CbHOiVVAB0AhNnCadCAg_rE-1vfHo','Authorization':'Bearer sb_publishable_i-CbHOiVVAB0AhNnCadCAg_rE-1vfHo'},
+      body:JSON.stringify({prompt})});
+    const d=await r.json();
+    if(r.ok&&d.reply)return d.reply;
+  }catch(e){}
   for(let attempt=0;attempt<4;attempt++){
     const r=await fetch('https://text.pollinations.ai/'+encodeURIComponent(prompt)+'?model=openai-fast');
     const t=(await r.text()).trim();
